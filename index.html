@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Split the Bill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    box-sizing: border-box;
+    --paper: #EEF1EA;
+    --paper-raised: #F8F9F5;
+    --ink: #1F2A24;
+    --ink-soft: #55625A;
+    --line: #C9CFC5;
+    --stamp: #B33A3A;
+    --stamp-soft: #E7C9C4;
+    --teal: #3F6657;
+    --teal-soft: #D8E4DD;
+    --font-mono: 'Space Mono', 'Courier New', monospace;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --paper: #171D19;
+      --paper-raised: #1E251F;
+      --ink: #EDEFE9;
+      --ink-soft: #9AA69B;
+      --line: #38423B;
+      --stamp: #E17A6E;
+      --stamp-soft: #3A2523;
+      --teal: #7FBBA3;
+      --teal-soft: #223530;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #171D19;
+    --paper-raised: #1E251F;
+    --ink: #EDEFE9;
+    --ink-soft: #9AA69B;
+    --line: #38423B;
+    --stamp: #E17A6E;
+    --stamp-soft: #3A2523;
+    --teal: #7FBBA3;
+    --teal-soft: #223530;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+  .sheet {
+    width: 100%;
+    max-width: 480px;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    text-align: left;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .eyebrow-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  h1 {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 28px;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .tagline {
+    font-size: 14px;
+    color: var(--ink-soft);
+    margin: 6px 0 0;
+    max-width: 34ch;
+  }
+  .reset-btn {
+    background: none;
+    border: none;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--ink-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .reset-btn:hover { color: var(--stamp); }
+
+  .tear {
+    border: none;
+    border-top: 2px dashed var(--line);
+    margin: 20px 0;
+  }
+
+  /* ---------- Bill total ---------- */
+  .total-block { margin-bottom: 8px; }
+  .discount-label { margin-top: 18px; }
+  .optional { color: var(--ink-soft); opacity: 0.8; }
+  .discount-row { border-bottom-color: var(--teal); }
+  input.discount-total { font-size: 26px; color: var(--teal); }
+  input.discount-total::placeholder { font-size: 16px; font-family: var(--font-sans); font-weight: 400; }
+  .hint { font-size: 12px; color: var(--ink-soft); margin: 10px 0 0; line-height: 1.45; }
+  .field-label {
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-bottom: 8px;
+    display: block;
+  }
+  .amount-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 8px;
+  }
+  .currency {
+    font-family: var(--font-mono);
+    font-size: 26px;
+    color: var(--ink-soft);
+  }
+  input.bill-total {
+    font-family: var(--font-mono);
+    font-size: 34px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    width: 100%;
+    outline: none;
+    padding: 0;
+    -moz-appearance: textfield;
+  }
+  input.bill-total::-webkit-outer-spin-button,
+  input.bill-total::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input.bill-total::placeholder { color: var(--line); }
+  input.bill-total:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+
+  /* ---------- Section heading ---------- */
+  .section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 28px 0 12px;
+  }
+  .section-heading h2 {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0;
+  }
+  .add-btn {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--teal);
+    background: var(--teal-soft);
+    border: none;
+    border-radius: 100px;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+  .add-btn:active { transform: scale(0.97); }
+  .add-btn:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+  /* ---------- Person row ---------- */
+  .person {
+    border-bottom: 1px dashed var(--line);
+    padding: 14px 0 16px;
+  }
+  .person:first-of-type { border-top: 1px dashed var(--line); }
+  .person-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input.person-name {
+    flex: 1;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    padding: 6px 0;
+    min-width: 0;
+    border-bottom: 1px solid transparent;
+  }
+  input.person-name:focus { border-bottom: 1px solid var(--line); outline: none; }
+  input.person-name::placeholder { color: var(--ink-soft); font-weight: 400; }
+
+  .share-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--ink-soft);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .switch {
+    position: relative;
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .switch .track {
+    position: absolute; inset: 0;
+    background: var(--line);
+    border-radius: 100px;
+    transition: background 0.15s ease;
+  }
+  .switch .thumb {
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--paper-raised);
+    transition: transform 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+  }
+  .switch input:checked + .track { background: var(--teal); }
+  .switch input:checked + .track + .thumb { transform: translateX(14px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+  .remove-person {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px 2px;
+    flex-shrink: 0;
+  }
+  .remove-person:hover { color: var(--stamp); }
+
+  /* personal items */
+  .items-list {
+    margin-top: 10px;
+    padding-left: 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .item-row::before {
+    content: '';
+    width: 10px;
+    height: 1px;
+    background: var(--line);
+    flex-shrink: 0;
+  }
+  input.item-label {
+    flex: 1;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--ink);
+    border: none;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    padding: 4px 2px;
+    min-width: 0;
+  }
+  input.item-label::placeholder { color: var(--ink-soft); }
+  .item-amount-wrap {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+  input.item-amount {
+    width: 64px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--ink);
+    border: none;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    padding: 4px 2px;
+    text-align: right;
+  }
+  .remove-item {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    font-size: 16px;
+    cursor: pointer;
+    padding: 2px 2px;
+    flex-shrink: 0;
+  }
+  .remove-item:hover { color: var(--stamp); }
+
+  .add-item-btn {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 6px 0 0 12px;
+    text-align: left;
+  }
+  .add-item-btn:hover { color: var(--teal); }
+
+  .empty-state {
+    font-size: 13px;
+    color: var(--ink-soft);
+    padding: 14px 0;
+    text-align: center;
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    margin-top: 4px;
+  }
+
+  /* ---------- Summary ---------- */
+  .summary {
+    margin-top: 8px;
+  }
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--ink-soft);
+    padding: 5px 0;
+  }
+  .summary-row .val { color: var(--ink); }
+  .summary-row.negative .val { color: var(--stamp); }
+
+  .person-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .person-total-row:first-of-type { border-top: 1px dashed var(--line); }
+  .pt-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .pt-sub {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+  }
+  .pt-amount {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .grand-total {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 3px double var(--ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .grand-total .label {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .grand-total .amount {
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-weight: 700;
+  }
+
+  .stamp-badge {
+    display: inline-block;
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--stamp);
+    border: 2px solid var(--stamp);
+    border-radius: 4px;
+    padding: 5px 10px;
+    transform: rotate(-2deg);
+  }
+  .stamp-badge.ok {
+    color: var(--teal);
+    border-color: var(--teal);
+  }
+
+  footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <div class="eyebrow-row">
+      <h1>Split the Bill</h1>
+      <button class="reset-btn" id="resetBtn" type="button">Start over</button>
+    </div>
+    <p class="tagline">Add everyone at the table, mark who's sharing the bill, and note anything personal that shouldn't be split.</p>
+  </header>
+
+  <div class="total-block">
+    <span class="field-label">Full price total</span>
+    <div class="amount-row">
+      <span class="currency">£</span>
+      <input type="number" inputmode="decimal" min="0" step="0.01" class="bill-total" id="billTotal" placeholder="0.00">
+    </div>
+    <span class="field-label discount-label">Discounted price to pay <span class="optional">(optional)</span></span>
+    <div class="amount-row discount-row">
+      <span class="currency">£</span>
+      <input type="number" inputmode="decimal" min="0" step="0.01" class="bill-total discount-total" id="discountTotal" placeholder="Same as full price">
+    </div>
+    <p class="hint">Enter personal items at their full price. Everyone's final amount is scaled down to match the discounted price.</p>
+  </div>
+
+  <hr class="tear">
+
+  <div class="section-heading">
+    <h2>Who's here</h2>
+    <button class="add-btn" id="addPersonBtn" type="button">+ Add person</button>
+  </div>
+  <div id="peopleList"></div>
+
+  <hr class="tear">
+
+  <div class="section-heading">
+    <h2>The split</h2>
+  </div>
+  <div class="summary" id="summary"></div>
+
+  <footer>Personal items are covered by the person who ordered them. Everything else is shared equally by the people you've marked. If there's a discount, each amount is scaled down to match.</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'split-the-bill:v1';
+  var uid = function () { return Math.random().toString(36).slice(2, 10); };
+
+  function defaultState() {
+    return {
+      billTotal: '',
+      discountedTotal: '',
+      people: [
+        { id: uid(), name: '', sharing: true, items: [] },
+        { id: uid(), name: '', sharing: true, items: [] }
+      ]
+    };
+  }
+
+  var state = loadState();
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      var parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.people)) return defaultState();
+      if (typeof parsed.discountedTotal === 'undefined') parsed.discountedTotal = '';
+      return parsed;
+    } catch (e) {
+      return defaultState();
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) { /* storage unavailable; app still works this session */ }
+  }
+
+  function money(n) {
+    if (!isFinite(n)) n = 0;
+    var neg = n < 0;
+    var abs = Math.abs(n).toFixed(2);
+    return (neg ? '-£' : '£') + abs;
+  }
+
+  function num(v) {
+    var n = parseFloat(v);
+    return isFinite(n) ? n : 0;
+  }
+
+  // ---------- calculations ----------
+  function personItemsTotal(person) {
+    return person.items.reduce(function (sum, it) { return sum + num(it.amount); }, 0);
+  }
+
+  function compute() {
+    var fullTotal = num(state.billTotal);
+    var hasDiscount = String(state.discountedTotal == null ? '' : state.discountedTotal).trim() !== '';
+    var paid = hasDiscount ? num(state.discountedTotal) : fullTotal;
+    var factor = fullTotal > 0 ? paid / fullTotal : 1;
+
+    var personalTotal = state.people.reduce(function (sum, p) { return sum + personItemsTotal(p); }, 0);
+    var sharedAmount = fullTotal - personalTotal;
+    var sharers = state.people.filter(function (p) { return p.sharing; });
+    var perShare = sharers.length > 0 && sharedAmount > 0 ? sharedAmount / sharers.length : 0;
+
+    // Everything is worked out at full price first...
+    var owed = state.people.map(function (p) {
+      var personal = personItemsTotal(p);
+      var share = p.sharing ? perShare : 0;
+      return { person: p, personal: personal, share: share, full: personal + share, total: 0 };
+    });
+
+    // ...then scaled to the discounted price, rounded to the penny so the amounts add up exactly.
+    var targetPence = Math.round(paid * 100);
+    var raw = owed.map(function (o) { return o.full * factor * 100; });
+    var floors = raw.map(function (r) { return Math.floor(r + 1e-9); });
+    var rawSum = raw.reduce(function (a, b) { return a + b; }, 0);
+    var pence = floors.slice();
+    if (owed.length > 0 && Math.abs(rawSum - targetPence) < 0.5) {
+      var remainder = targetPence - floors.reduce(function (a, b) { return a + b; }, 0);
+      var order = raw.map(function (r, i) { return { i: i, frac: r - Math.floor(r + 1e-9) }; })
+        .sort(function (a, b) { return b.frac - a.frac; });
+      for (var k = 0; k < order.length && remainder > 0; k++, remainder--) pence[order[k].i] += 1;
+    } else {
+      pence = raw.map(function (r) { return Math.round(r); });
+    }
+    owed.forEach(function (o, i) { o.total = pence[i] / 100; });
+
+    var collected = owed.reduce(function (sum, o) { return sum + o.total; }, 0);
+
+    return {
+      fullTotal: fullTotal,
+      paid: paid,
+      hasDiscount: hasDiscount,
+      factor: factor,
+      discountAmount: fullTotal - paid,
+      personalTotal: personalTotal,
+      sharedAmount: sharedAmount,
+      sharersCount: sharers.length,
+      perShare: perShare,
+      owed: owed,
+      collected: collected
+    };
+  }
+
+  // ---------- rendering ----------
+  var billTotalInput = document.getElementById('billTotal');
+  var discountInput = document.getElementById('discountTotal');
+  var peopleList = document.getElementById('peopleList');
+  var summaryEl = document.getElementById('summary');
+
+  function render() {
+    billTotalInput.value = state.billTotal;
+    discountInput.value = state.discountedTotal;
+    renderPeople();
+    renderSummary();
+    saveState();
+  }
+
+  function renderPeople() {
+    peopleList.innerHTML = '';
+
+    if (state.people.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'No one added yet. Add a person to get started.';
+      peopleList.appendChild(empty);
+      return;
+    }
+
+    state.people.forEach(function (person) {
+      var row = document.createElement('div');
+      row.className = 'person';
+
+      // head
+      var head = document.createElement('div');
+      head.className = 'person-head';
+
+      var nameInput = document.createElement('input');
+      nameInput.className = 'person-name';
+      nameInput.type = 'text';
+      nameInput.placeholder = 'Name';
+      nameInput.value = person.name;
+      nameInput.setAttribute('aria-label', 'Name');
+      nameInput.addEventListener('input', function (e) {
+        person.name = e.target.value;
+        saveState();
+        renderSummary();
+      });
+
+      var toggleLabel = document.createElement('label');
+      toggleLabel.className = 'share-toggle';
+      var switchWrap = document.createElement('span');
+      switchWrap.className = 'switch';
+      var toggleInput = document.createElement('input');
+      toggleInput.type = 'checkbox';
+      toggleInput.checked = person.sharing;
+      toggleInput.setAttribute('aria-label', 'Sharing the bill');
+      toggleInput.addEventListener('change', function (e) {
+        person.sharing = e.target.checked;
+        render();
+      });
+      var track = document.createElement('span');
+      track.className = 'track';
+      var thumb = document.createElement('span');
+      thumb.className = 'thumb';
+      switchWrap.appendChild(toggleInput);
+      switchWrap.appendChild(track);
+      switchWrap.appendChild(thumb);
+      toggleLabel.appendChild(switchWrap);
+      var toggleText = document.createElement('span');
+      toggleText.textContent = 'Sharing';
+      toggleLabel.appendChild(toggleText);
+
+      var removeBtn = document.createElement('button');
+      removeBtn.className = 'remove-person';
+      removeBtn.type = 'button';
+      removeBtn.innerHTML = '&times;';
+      removeBtn.setAttribute('aria-label', 'Remove person');
+      removeBtn.addEventListener('click', function () {
+        state.people = state.people.filter(function (p) { return p.id !== person.id; });
+        render();
+      });
+
+      head.appendChild(nameInput);
+      head.appendChild(toggleLabel);
+      head.appendChild(removeBtn);
+      row.appendChild(head);
+
+      // personal items
+      if (person.items.length > 0) {
+        var itemsList = document.createElement('div');
+        itemsList.className = 'items-list';
+
+        person.items.forEach(function (item) {
+          var itemRow = document.createElement('div');
+          itemRow.className = 'item-row';
+
+          var labelInput = document.createElement('input');
+          labelInput.className = 'item-label';
+          labelInput.type = 'text';
+          labelInput.placeholder = 'Personal item';
+          labelInput.value = item.label;
+          labelInput.setAttribute('aria-label', 'Item description');
+          labelInput.addEventListener('input', function (e) {
+            item.label = e.target.value;
+            saveState();
+          });
+
+          var amountWrap = document.createElement('span');
+          amountWrap.className = 'item-amount-wrap';
+          var dollarSign = document.createElement('span');
+          dollarSign.textContent = '£';
+          var amountInput = document.createElement('input');
+          amountInput.className = 'item-amount';
+          amountInput.type = 'number';
+          amountInput.inputMode = 'decimal';
+          amountInput.min = '0';
+          amountInput.step = '0.01';
+          amountInput.placeholder = '0.00';
+          amountInput.value = item.amount;
+          amountInput.setAttribute('aria-label', 'Item amount');
+          amountInput.addEventListener('input', function (e) {
+            item.amount = e.target.value;
+            saveState();
+            renderSummary();
+          });
+          amountWrap.appendChild(dollarSign);
+          amountWrap.appendChild(amountInput);
+
+          var removeItemBtn = document.createElement('button');
+          removeItemBtn.className = 'remove-item';
+          removeItemBtn.type = 'button';
+          removeItemBtn.innerHTML = '&times;';
+          removeItemBtn.setAttribute('aria-label', 'Remove item');
+          removeItemBtn.addEventListener('click', function () {
+            person.items = person.items.filter(function (it) { return it.id !== item.id; });
+            render();
+          });
+
+          itemRow.appendChild(labelInput);
+          itemRow.appendChild(amountWrap);
+          itemRow.appendChild(removeItemBtn);
+          itemsList.appendChild(itemRow);
+        });
+
+        row.appendChild(itemsList);
+      }
+
+      var addItemBtn = document.createElement('button');
+      addItemBtn.className = 'add-item-btn';
+      addItemBtn.type = 'button';
+      addItemBtn.textContent = '+ Add personal item';
+      addItemBtn.addEventListener('click', function () {
+        person.items.push({ id: uid(), label: '', amount: '' });
+        render();
+      });
+      row.appendChild(addItemBtn);
+
+      peopleList.appendChild(row);
+    });
+  }
+
+  function renderSummary() {
+    var result = compute();
+    summaryEl.innerHTML = '';
+
+    if (state.people.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'Add people above to see the split.';
+      summaryEl.appendChild(empty);
+      return;
+    }
+
+    var personalRow = document.createElement('div');
+    personalRow.className = 'summary-row';
+    personalRow.innerHTML = '<span>Personal items (full price)</span><span class="val">' + money(result.personalTotal) + '</span>';
+    summaryEl.appendChild(personalRow);
+
+    var sharedRow = document.createElement('div');
+    sharedRow.className = 'summary-row' + (result.sharedAmount < 0 ? ' negative' : '');
+    sharedRow.innerHTML = '<span>Shared at full price (' + result.sharersCount + (result.sharersCount === 1 ? ' person' : ' people') + ')</span><span class="val">' + money(result.sharedAmount) + '</span>';
+    summaryEl.appendChild(sharedRow);
+
+    if (result.hasDiscount && result.fullTotal > 0) {
+      var discRow = document.createElement('div');
+      discRow.className = 'summary-row';
+      var pct = Math.abs(1 - result.factor) * 100;
+      var pctText = (pct % 1 < 0.05 || pct % 1 > 0.95 ? pct.toFixed(0) : pct.toFixed(1)) + '%';
+      var label = result.discountAmount >= 0 ? 'Discount' : 'Extra charge';
+      discRow.innerHTML = '<span>' + label + ' (' + pctText + ')</span><span class="val">' +
+        (result.discountAmount >= 0 ? '-' : '+') + money(Math.abs(result.discountAmount)) + '</span>';
+      summaryEl.appendChild(discRow);
+    }
+
+    if (result.sharedAmount < 0) {
+      var warn = document.createElement('div');
+      warn.className = 'empty-state';
+      warn.style.color = 'var(--stamp)';
+      warn.style.borderColor = 'var(--stamp-soft)';
+      warn.textContent = 'Personal items add up to more than the bill total. Double check the numbers.';
+      summaryEl.appendChild(warn);
+    } else if (result.sharedAmount > 0 && result.sharersCount === 0) {
+      var warn2 = document.createElement('div');
+      warn2.className = 'empty-state';
+      warn2.textContent = 'No one is marked as sharing, so the shared amount has nowhere to go yet.';
+      summaryEl.appendChild(warn2);
+    }
+
+    result.owed.forEach(function (o) {
+      var r = document.createElement('div');
+      r.className = 'person-total-row';
+      var nameHtml = document.createElement('div');
+      var nameEl = document.createElement('div');
+      nameEl.className = 'pt-name';
+      nameEl.textContent = o.person.name.trim() || 'Unnamed';
+      var subEl = document.createElement('div');
+      subEl.className = 'pt-sub';
+      var subParts = [];
+      if (o.personal > 0) subParts.push(money(o.personal) + ' personal');
+      if (o.person.sharing) subParts.push(money(o.share) + ' share');
+      var subText = subParts.length ? subParts.join(' + ') : 'not sharing \u00b7 no items';
+      if (result.hasDiscount && o.full > 0) subText += ' = ' + money(o.full) + ' full price';
+      subEl.textContent = subText;
+      nameHtml.appendChild(nameEl);
+      nameHtml.appendChild(subEl);
+
+      var amountEl = document.createElement('div');
+      amountEl.className = 'pt-amount';
+      amountEl.textContent = money(o.total);
+
+      r.appendChild(nameHtml);
+      r.appendChild(amountEl);
+      summaryEl.appendChild(r);
+    });
+
+    var grand = document.createElement('div');
+    grand.className = 'grand-total';
+    grand.innerHTML = '<span class="label">' + (result.hasDiscount ? 'Total to pay' : 'Bill total') + '</span><span class="amount">' + money(result.paid) + '</span>';
+    summaryEl.appendChild(grand);
+
+    var diff = Math.round((result.collected - result.paid) * 100) / 100;
+    var badge = document.createElement('div');
+    if (Math.abs(diff) < 0.01 && result.fullTotal > 0) {
+      badge.className = 'stamp-badge ok';
+      badge.textContent = 'BALANCED';
+    } else if (result.fullTotal > 0) {
+      badge.className = 'stamp-badge';
+      badge.textContent = diff > 0 ? 'OVER BY ' + money(diff) : 'SHORT BY ' + money(Math.abs(diff));
+    }
+    if (badge.textContent) summaryEl.appendChild(badge);
+  }
+
+  // ---------- events ----------
+  billTotalInput.addEventListener('input', function (e) {
+    state.billTotal = e.target.value;
+    saveState();
+    renderSummary();
+  });
+
+  discountInput.addEventListener('input', function (e) {
+    state.discountedTotal = e.target.value;
+    saveState();
+    renderSummary();
+  });
+
+  document.getElementById('addPersonBtn').addEventListener('click', function () {
+    state.people.push({ id: uid(), name: '', sharing: true, items: [] });
+    render();
+  });
+
+  var resetBtn = document.getElementById('resetBtn');
+  var resetArmed = false;
+  var resetTimer = null;
+
+  resetBtn.addEventListener('click', function () {
+    if (!resetArmed) {
+      resetArmed = true;
+      resetBtn.textContent = 'Tap to confirm';
+      resetBtn.style.color = 'var(--stamp)';
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () {
+        resetArmed = false;
+        resetBtn.textContent = 'Start over';
+        resetBtn.style.color = '';
+      }, 2500);
+      return;
+    }
+    clearTimeout(resetTimer);
+    resetArmed = false;
+    resetBtn.textContent = 'Start over';
+    resetBtn.style.color = '';
+    state.billTotal = '';
+    state.discountedTotal = '';
+    state.people.forEach(function (p) { p.items = []; });
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
