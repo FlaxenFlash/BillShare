@@ -750,9 +750,6 @@
 
   function defaultState() {
     var group = newGroup('Group 1');
-    var bill = newBill(group);
-    group.bills.push(bill);
-    group.openBillId = bill.id;
     return { version: 2, activeGroupId: group.id, groups: [group] };
   }
 
@@ -766,9 +763,10 @@
   function fromV1(old) {
     var s = defaultState();
     var group = s.groups[0];
-    var bill = group.bills[0];
     var people = list(old.people);
     group.people = people.map(function (p) { return { id: p.id || uid(), name: text(p.name), left: false }; });
+    var bill = newBill(group);
+    group.bills.push(bill);
     bill.billTotal = text(old.billTotal);
     bill.discountedTotal = text(old.discountedTotal);
     bill.entries = people.map(function (p, i) {
@@ -819,9 +817,26 @@
     return defaultState();
   }
 
-  var state = loadState();
+  // A bill nothing was entered on isn't worth keeping in the history.
+  function isBlank(g, b) {
+    return !b.title.trim() && !b.billTotal && !b.discountedTotal && !b.paidBy &&
+      b.entries.every(function (e) { return !e.items.length; }) &&
+      g.clears.every(function (c) { return !c.amounts[b.id]; });
+  }
+
+  // The app always opens on the group page, whatever was open last time.
+  function startOnGroups(s) {
+    s.groups.forEach(function (g) {
+      g.openBillId = null;
+      g.bills = g.bills.filter(function (b) { return !isBlank(g, b); });
+    });
+    return s;
+  }
+
+  var state = startOnGroups(loadState());
   var saveFailed = false;
-  var editing = false;       // group page is showing name fields
+  // Group page is showing name fields. A group nobody is named in yet starts that way.
+  var editing = !group().bills.length && group().people.every(function (p) { return !p.name.trim(); });
   var expandedId = null;     // person whose bill-by-bill breakdown is open
 
   function saveState() {
@@ -1622,11 +1637,7 @@
   byId('backBtn').addEventListener('click', function () {
     var g = group();
     var b = openBill();
-    // A bill nothing was entered on isn't worth keeping in the history.
-    var blank = !b.title.trim() && !b.billTotal && !b.discountedTotal && !b.paidBy &&
-      b.entries.every(function (e) { return !e.items.length; }) &&
-      g.clears.every(function (c) { return !c.amounts[b.id]; });
-    if (blank) g.bills = without(g.bills, b.id);
+    if (isBlank(g, b)) g.bills = without(g.bills, b.id);
     g.openBillId = null;
     go();
   });
