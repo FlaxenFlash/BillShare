@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="app-icon" content="🧾">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
 <title>Split the Bill</title>
 <style>
   /* ---------- Embedded fonts (Latin) ----------
@@ -134,7 +135,7 @@
   }
   input.bill-total::-webkit-outer-spin-button,
   input.bill-total::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-  input.bill-total::placeholder { color: var(--line); }
+  input.bill-total::placeholder { color: var(--ink-soft); font-weight: 400; }
   input.bill-total:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 
   /* ---------- Section heading ---------- */
@@ -544,7 +545,7 @@
     border: none;
     cursor: pointer;
   }
-  .text-btn.danger, .text-btn.armed { color: var(--stamp); }
+  .text-btn.danger { color: var(--stamp); }
   .page-end { margin-top: 20px; text-align: center; }
 
   /* ---------- Bill page ---------- */
@@ -592,8 +593,38 @@
     border: 1px solid var(--teal);
   }
 
-  /* ---------- Undo bar ---------- */
-  .toast {
+  .empty-state.alert { color: var(--stamp); border-color: var(--stamp-soft); }
+
+  /* ---------- Back up and restore ---------- */
+  textarea.data-text {
+    display: block;
+    width: 100%;
+    height: 150px;
+    margin: 12px 0;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    color: var(--ink);
+    background: var(--paper-raised);
+    border: 1px solid var(--ink-soft);
+    border-radius: 8px;
+    resize: vertical;
+  }
+  textarea.data-text:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .notice {
+    margin-bottom: 20px;
+    padding: 12px 14px 4px;
+    font-size: 14px;
+    line-height: 1.45;
+    background: var(--paper-raised);
+    border: 1px solid var(--stamp);
+    border-radius: 8px;
+  }
+  .notice p { margin: 0; }
+  .notice .text-btn { margin-right: 20px; }
+
+  /* ---------- Undo bar and save warning ---------- */
+  .bars {
     position: fixed;
     left: 16px;
     right: 16px;
@@ -601,6 +632,13 @@
     z-index: 10;
     max-width: 480px;
     margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -614,6 +652,8 @@
   }
   .toast span { min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
   .toast .text-btn { color: var(--paper); font-weight: 600; }
+  .toast.save-warning { background: var(--stamp); }
+  body.save-failed { padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px)); }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
@@ -631,6 +671,10 @@
 
   <!-- A group: what everyone owes, and its bills -->
   <main id="groupView">
+    <div class="notice" id="unreadableNotice" role="status" hidden>
+      <p>Your saved bills couldn't be read, so the app started again. A copy of the old data was kept.</p>
+      <button class="text-btn" id="seeCopyBtn" type="button">See the copy</button><button class="text-btn" id="dismissCopyBtn" type="button">Hide this</button>
+    </div>
     <div class="title-row">
       <h2 id="groupTitle"></h2>
       <input type="text" class="title-input" id="groupName" placeholder="Group name" aria-label="Group name">
@@ -643,6 +687,7 @@
     </div>
     <div id="balances"></div>
     <div class="grand-total" id="groupTotal"><span class="label">Still to settle</span><span class="amount" id="groupTotalAmount"></span></div>
+    <div class="summary-row" id="overpaidRow"><span>Overpaid</span><span class="val" id="overpaidAmount"></span></div>
 
     <div class="section-heading">
       <h2>Bills</h2>
@@ -656,6 +701,28 @@
     </div>
 
     <div class="page-end"><button class="text-btn danger" id="deleteGroupBtn" type="button">Delete this group</button></div>
+    <div class="page-end"><button class="text-btn" id="dataBtn" type="button">Back up or restore</button></div>
+  </main>
+
+  <!-- Everything saved, as text to copy out or paste back -->
+  <main id="dataView" hidden>
+    <button class="text-btn" id="dataBackBtn" type="button">&lsaquo; Back</button>
+
+    <div class="section-heading">
+      <h2>Back up</h2>
+      <button class="add-btn" id="copyBtn" type="button">Copy all</button>
+    </div>
+    <p class="hint">This text holds every group and bill. Keep it somewhere safe, such as a note or an email to yourself.</p>
+    <textarea class="data-text" id="backupText" readonly spellcheck="false" aria-label="Backup text"></textarea>
+    <p class="hint" id="copyHint" role="status"></p>
+
+    <hr class="tear">
+
+    <div class="section-heading"><h2>Restore</h2></div>
+    <p class="hint">Paste a backup here. It replaces every group and bill in the app.</p>
+    <textarea class="data-text" id="restoreText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Backup to restore"></textarea>
+    <p class="hint alert" id="restoreError" role="alert"></p>
+    <button class="add-btn" id="restoreBtn" type="button">Restore this backup</button>
   </main>
 
   <!-- One bill -->
@@ -708,7 +775,10 @@
   </main>
 </div>
 
+<div class="bars">
+<div class="toast save-warning" id="saveWarning" role="alert" hidden><span>Your changes aren't being saved. Copy them from "Back up or restore" before closing the app.</span><button class="text-btn" id="retrySaveBtn" type="button">Try again</button></div>
 <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button class="text-btn" id="toastUndo" type="button">Undo</button></div>
+</div>
 
 <script>
 (function () {
@@ -717,6 +787,8 @@
   // v1 held a single bill. It is read once to start v2, and left in place as a backup.
   var V1_KEY = 'split-the-bill:v1';
   var STORAGE_KEY = 'split-the-bill:v2';
+  var UNREADABLE_KEY = STORAGE_KEY + ':unreadable';
+  var UNREADABLE_SEEN_KEY = UNREADABLE_KEY + ':seen';
   var uid = function () { return Math.random().toString(36).slice(2, 10); };
   var byId = function (id) { return document.getElementById(id); };
 
@@ -797,18 +869,43 @@
     return groups.length ? { version: 2, activeGroupId: s.activeGroupId, groups: groups } : defaultState();
   }
 
+  // True when unreadable data could not be copied elsewhere, so it must not be saved over.
+  var keepOriginal = false;
+
+  function keepUnreadable(raw) {
+    try {
+      var earlier = localStorage.getItem(UNREADABLE_KEY);
+      if (earlier && earlier !== raw) localStorage.setItem(UNREADABLE_KEY + ':older', earlier);
+      localStorage.setItem(UNREADABLE_KEY, raw);
+      localStorage.removeItem(UNREADABLE_SEEN_KEY);
+    } catch (e) {
+      keepOriginal = true;
+    }
+  }
+
+  // The kept copy, until it has been dismissed.
+  function unreadableCopy() {
+    try {
+      return localStorage.getItem(UNREADABLE_SEEN_KEY) ? null : localStorage.getItem(UNREADABLE_KEY);
+    } catch (e) { return null; }
+  }
+
+  function parseV2(raw) {
+    var parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.groups)) throw new Error('Unreadable data');
+    return cleanV2(parsed);
+  }
+
   function loadState() {
     var raw = null;
     try {
       raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (!parsed || !Array.isArray(parsed.groups)) throw new Error('Unreadable data');
-        return cleanV2(parsed);
-      }
+      if (raw) return parseV2(raw);
     } catch (e) {
-      // Keep a copy of anything unreadable rather than saving over it.
-      try { if (raw) localStorage.setItem(STORAGE_KEY + ':unreadable', raw); } catch (e2) { /* nothing more to do */ }
+      if (raw) {
+        keepUnreadable(raw);
+        return defaultState();
+      }
     }
     try {
       var old = JSON.parse(localStorage.getItem(V1_KEY));
@@ -838,16 +935,20 @@
   // Group page is showing name fields. A group nobody is named in yet starts that way.
   var editing = !group().bills.length && group().people.every(function (p) { return !p.name.trim(); });
   var expandedId = null;     // person whose bill-by-bill breakdown is open
+  var showingData = false;   // the back up and restore page is open
 
   function saveState() {
     hideToast();
     try {
+      if (keepOriginal) throw new Error('Unreadable data is still in place');
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       saveFailed = false;
     } catch (e) {
-      if (!saveFailed) showToast('This phone could not save your latest changes.');
       saveFailed = true;
     }
+    // Stays up until a save works.
+    byId('saveWarning').hidden = !saveFailed;
+    document.body.classList.toggle('save-failed', saveFailed);
   }
 
   function find(arr, id) { return arr.filter(function (x) { return x.id === id; })[0] || null; }
@@ -890,6 +991,9 @@
     var paid = hasDiscount ? num(bill.discountedTotal) : fullTotal;
     var factor = fullTotal > 0 ? paid / fullTotal : 1;
 
+    var hasNegative = fullTotal < 0 || paid < 0 || bill.entries.some(function (p) {
+      return p.items.some(function (it) { return num(it.amount) < 0; });
+    });
     var personalTotal = bill.entries.reduce(function (sum, p) { return sum + personItemsTotal(p); }, 0);
     var sharedAmount = fullTotal - personalTotal;
     var sharers = bill.entries.filter(function (p) { return p.sharing; });
@@ -924,6 +1028,7 @@
       fullTotal: fullTotal,
       paid: paid,
       hasDiscount: hasDiscount,
+      hasNegative: hasNegative,
       factor: factor,
       discountAmount: fullTotal - paid,
       personalTotal: personalTotal,
@@ -942,23 +1047,41 @@
     }, 0);
   }
 
-  // One line per bill the person is on, or has cleared money against.
-  function personLines(g, personId) {
-    return sortedBills(g).map(function (b) {
-      var o = compute(b).owed.filter(function (x) { return x.person.personId === personId; })[0];
-      var owed = o ? Math.round(o.total * 100) : 0;
-      var cleared = clearedPence(g, personId, b.id);
-      // Anything the payer cleared before being chosen is set aside, not treated as overpaid.
-      var paid = b.paidBy === personId;
-      return { bill: b, owed: owed, cleared: cleared, paid: paid, left: paid ? 0 : owed - cleared };
-    }).filter(function (l) { return l.owed || l.cleared; });
-  }
+  // Everything the group page shows, worked out once: each bill's result, and for each person
+  // one line per bill they are on or have cleared money against.
+  function ledger(g) {
+    var clearedFor = Object.create(null);
+    g.clears.forEach(function (c) {
+      var byBill = clearedFor[c.personId] || (clearedFor[c.personId] = Object.create(null));
+      Object.keys(c.amounts).forEach(function (billId) {
+        byBill[billId] = (byBill[billId] || 0) + num(c.amounts[billId]);
+      });
+    });
 
-  // What the others still owe this person for bills they paid.
-  function owedTo(g, personId) {
-    return g.people.reduce(function (sum, p) {
-      return sum + sumLeft(personLines(g, p.id).filter(function (l) { return l.bill.paidBy === personId; }));
-    }, 0);
+    var bills = sortedBills(g).map(function (b) { return { bill: b, result: compute(b), left: 0, overpaid: 0 }; });
+    var lines = Object.create(null);
+    g.people.forEach(function (p) {
+      var byBill = clearedFor[p.id] || {};
+      lines[p.id] = bills.map(function (x) {
+        var o = x.result.owed.filter(function (y) { return y.person.personId === p.id; })[0];
+        var owed = o ? Math.round(o.total * 100) : 0;
+        var cleared = byBill[x.bill.id] || 0;
+        // Anything the payer cleared before being chosen is set aside, not treated as overpaid.
+        var paid = x.bill.paidBy === p.id;
+        var left = paid ? 0 : owed - cleared;
+        if (left > 0) x.left += left; else x.overpaid -= left;
+        return { bill: x.bill, owed: owed, cleared: cleared, paid: paid, left: left };
+      }).filter(function (l) { return l.owed || l.cleared; });
+    });
+
+    // What the others still owe each person for bills they paid.
+    var owedTo = Object.create(null);
+    g.people.forEach(function (p) {
+      lines[p.id].forEach(function (l) {
+        if (l.bill.paidBy) owedTo[l.bill.paidBy] = (owedTo[l.bill.paidBy] || 0) + l.left;
+      });
+    });
+    return { bills: bills, lines: lines, owedTo: owedTo };
   }
 
   function sumLeft(lines) { return lines.reduce(function (sum, l) { return sum + l.left; }, 0); }
@@ -1008,7 +1131,7 @@
     var before = JSON.stringify(state);
     change();
     render();
-    if (!saveFailed) showToast(message, before);
+    showToast(message, before);
   }
 
   byId('toastUndo').addEventListener('click', function () {
@@ -1018,7 +1141,7 @@
   });
 
   // Deleting takes two taps on the same button.
-  function twoTap(btn, action) {
+  function twoTap(btn, action, prompt) {
     var label = btn.textContent;
     var timer = null;
     function disarm() {
@@ -1028,7 +1151,7 @@
     }
     btn.addEventListener('click', function () {
       if (timer) { disarm(); action(); return; }
-      btn.textContent = 'Tap again to delete';
+      btn.textContent = prompt || 'Tap again to delete';
       timer = setTimeout(disarm, 2500);
     });
     disarmers.push(disarm);
@@ -1045,9 +1168,12 @@
     var bill = openBill();
     disarmers.forEach(function (d) { d(); });
     renderTabs();
-    byId('groupView').hidden = !!bill;
-    byId('billView').hidden = !bill;
-    if (bill) renderBill(bill); else renderGroup();
+    byId('groupView').hidden = showingData || !!bill;
+    byId('billView').hidden = showingData || !bill;
+    byId('dataView').hidden = !showingData;
+    if (showingData) renderData();
+    else if (bill) renderBill(bill);
+    else renderGroup();
     saveState();
   }
 
@@ -1055,6 +1181,7 @@
   function go() {
     editing = false;
     expandedId = null;
+    showingData = false;
     render();
     window.scrollTo(0, 0);
   }
@@ -1071,7 +1198,7 @@
         current = tab;
       }
       tab.addEventListener('click', function () {
-        if (g === group()) return;
+        if (g === group() && !showingData) return;
         state.activeGroupId = g.id;
         go();
       });
@@ -1110,24 +1237,28 @@
     byId('deleteGroupBtn').hidden = !editing;
     byId('peopleHeading').textContent = editing ? 'People' : 'Who owes what';
 
-    renderBalances(g);
-    renderBillList(g);
+    byId('unreadableNotice').hidden = !unreadableCopy();
+
+    var book = ledger(g);
+    renderBalances(g, book);
+    renderBillList(g, book);
     renderCleared(g);
   }
 
-  function renderBalances(g) {
+  function renderBalances(g, book) {
     var box = byId('balances');
-    var total = 0;
+    var toSettle = 0;
+    var overpaid = 0;
     box.innerHTML = '';
 
     g.people.forEach(function (p) {
-      var lines = personLines(g, p.id);
-      var left = sumLeft(lines);
-      total += left;
+      var left = sumLeft(book.lines[p.id]);
+      // Kept apart, so one person's overpayment can't hide what someone else owes.
+      if (left > 0) toSettle += left; else overpaid -= left;
       if (editing) {
         if (!p.left) box.appendChild(memberEditor(g, p));
-      } else if (!p.left || left !== 0 || owedTo(g, p.id) !== 0) {
-        box.appendChild(balanceRow(g, p, lines, left));
+      } else if (!p.left || left !== 0 || book.owedTo[p.id]) {
+        box.appendChild(balanceRow(g, p, book));
       }
     });
 
@@ -1135,10 +1266,30 @@
       box.appendChild(el('div', 'empty-state', editing ? 'No one in this group yet. Add a person.' : 'No one in this group yet. Tap Edit to add people.'));
     }
     byId('groupTotal').hidden = editing;
-    byId('groupTotalAmount').textContent = money(total / 100);
+    byId('groupTotalAmount').textContent = money(toSettle / 100);
+    byId('overpaidRow').hidden = editing || !overpaid;
+    byId('overpaidAmount').textContent = money(overpaid / 100);
+    if (editing) renderReturners(g, box);
   }
 
-  function balanceRow(g, p, lines, left) {
+  // People who left the group but still have bills, one tap from being brought back.
+  function renderReturners(g, box) {
+    var gone = g.people.filter(function (p) { return p.left; });
+    if (!gone.length) return;
+    var chips = el('div', 'chips');
+    gone.forEach(function (p) {
+      var chip = el('button', 'chip', '+ Bring back ' + personLabel(p.id));
+      chip.addEventListener('click', function () {
+        changeWithUndo(personLabel(p.id) + ' is back in the group', function () { p.left = false; });
+      });
+      chips.appendChild(chip);
+    });
+    box.appendChild(chips);
+  }
+
+  function balanceRow(g, p, book) {
+    var lines = book.lines[p.id];
+    var left = sumLeft(lines);
     var row = el('div', 'balance');
     var head = el('div', 'balance-head');
     var open = expandedId === p.id;
@@ -1157,7 +1308,7 @@
     else sub = lines.length ? 'nothing to pay' : 'nothing owed yet';
     if (p.left) sub += ' \u00b7 left the group';
     who.appendChild(el('span', 'pt-sub', sub));
-    var due = owedTo(g, p.id);
+    var due = book.owedTo[p.id] || 0;
     if (due > 0) who.appendChild(el('span', 'pt-sub settled', 'is owed ' + money(due / 100)));
     btn.appendChild(who);
     btn.appendChild(el('span', 'pt-amount' + (left === 0 ? ' muted' : ''), money(left / 100)));
@@ -1165,7 +1316,7 @@
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     btn.addEventListener('click', function () {
       expandedId = open ? null : p.id;
-      renderBalances(g);
+      renderBalances(g, book);
     });
     head.appendChild(btn);
 
@@ -1231,24 +1382,16 @@
     return input;
   }
 
-  function renderBillList(g) {
+  function renderBillList(g, book) {
     var box = byId('billList');
     box.innerHTML = '';
     if (!g.bills.length) {
       box.appendChild(el('div', 'empty-state', 'No bills yet. Tap New bill to split the first one.'));
       return;
     }
-    sortedBills(g).forEach(function (b) {
-      var result = compute(b);
-      var left = 0;
-      var anyLeft = false;
-      g.people.forEach(function (p) {
-        personLines(g, p.id).forEach(function (l) {
-          if (l.bill !== b) return;
-          left += l.left;
-          if (l.left) anyLeft = true;
-        });
-      });
+    book.bills.forEach(function (x) {
+      var b = x.bill;
+      var result = x.result;
 
       var btn = el('button', 'row-btn bill-row');
       var info = el('span');
@@ -1259,8 +1402,12 @@
       var right = el('span', 'bill-right');
       right.appendChild(el('span', 'pt-amount', money(result.paid)));
       var status;
-      if (Math.abs(result.collected - result.paid) >= 0.01) status = el('span', 'pt-sub alert', 'doesn\u2019t add up');
-      else if (anyLeft) status = el('span', 'pt-sub', money(left / 100) + ' to settle');
+      var open = [];
+      if (x.left) open.push(money(x.left / 100) + ' to settle');
+      if (x.overpaid) open.push(money(x.overpaid / 100) + ' overpaid');
+      if (result.hasNegative) status = el('span', 'pt-sub alert', 'has a negative amount');
+      else if (Math.abs(result.collected - result.paid) >= 0.01) status = el('span', 'pt-sub alert', 'doesn\u2019t add up');
+      else if (open.length) status = el('span', 'pt-sub', open.join(', '));
       else if (result.paid > 0) status = el('span', 'pt-sub settled', 'cleared');
       else status = el('span', 'pt-sub', 'no amount yet');
       right.appendChild(status);
@@ -1350,145 +1497,119 @@
 
   function renderPeople(bill) {
     peopleList.innerHTML = '';
-
-    if (bill.entries.length === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'empty-state';
-      empty.textContent = 'No one on this bill yet. Add a person to get started.';
-      peopleList.appendChild(empty);
+    if (!bill.entries.length) {
+      peopleList.appendChild(el('div', 'empty-state', 'No one on this bill yet. Add a person to get started.'));
       return;
     }
+    bill.entries.forEach(function (entry) { peopleList.appendChild(entryRow(bill, entry)); });
+  }
 
-    bill.entries.forEach(function (person) {
-      var row = document.createElement('div');
-      row.className = 'person';
+  // One person on the bill: name, sharing switch and personal items.
+  function entryRow(bill, entry) {
+    var row = el('div', 'person');
+    var head = el('div', 'person-head');
+    head.appendChild(nameField(find(group().people, entry.personId) || newPerson(), function () {
+      renderPayer(bill);
+      renderSummary();
+    }));
+    head.appendChild(sharingSwitch(entry));
 
-      // head
-      var head = document.createElement('div');
-      head.className = 'person-head';
-
-      var nameInput = nameField(find(group().people, person.personId) || newPerson(), function () {
-        renderPayer(bill);
-        renderSummary();
+    var remove = el('button', 'remove-person', '\u00d7');
+    remove.setAttribute('aria-label', 'Take ' + personLabel(entry.personId) + ' off this bill');
+    remove.addEventListener('click', function () {
+      changeWithUndo('Took ' + personLabel(entry.personId) + ' off this bill', function () {
+        bill.entries = bill.entries.filter(function (e) { return e !== entry; });
+        // Someone never named or used anywhere else was only a blank row.
+        var member = find(group().people, entry.personId);
+        if (member && !member.name.trim() && !isUsed(group(), member.id)) {
+          group().people = without(group().people, member.id);
+        }
       });
-
-      var toggleLabel = document.createElement('label');
-      toggleLabel.className = 'share-toggle';
-      var switchWrap = document.createElement('span');
-      switchWrap.className = 'switch';
-      var toggleInput = document.createElement('input');
-      toggleInput.type = 'checkbox';
-      toggleInput.checked = person.sharing;
-      toggleInput.setAttribute('aria-label', 'Sharing the bill');
-      toggleInput.addEventListener('change', function (e) {
-        person.sharing = e.target.checked;
-        render();
-      });
-      var track = document.createElement('span');
-      track.className = 'track';
-      var thumb = document.createElement('span');
-      thumb.className = 'thumb';
-      switchWrap.appendChild(toggleInput);
-      switchWrap.appendChild(track);
-      switchWrap.appendChild(thumb);
-      toggleLabel.appendChild(switchWrap);
-      var toggleText = document.createElement('span');
-      toggleText.textContent = 'Sharing';
-      toggleLabel.appendChild(toggleText);
-
-      var removeBtn = document.createElement('button');
-      removeBtn.className = 'remove-person';
-      removeBtn.type = 'button';
-      removeBtn.innerHTML = '&times;';
-      removeBtn.setAttribute('aria-label', 'Take ' + personLabel(person.personId) + ' off this bill');
-      removeBtn.addEventListener('click', function () {
-        changeWithUndo('Took ' + personLabel(person.personId) + ' off this bill', function () {
-          bill.entries = bill.entries.filter(function (e) { return e !== person; });
-          // Someone never named or used anywhere else was only a blank row.
-          var member = find(group().people, person.personId);
-          if (member && !member.name.trim() && !isUsed(group(), member.id)) {
-            group().people = without(group().people, member.id);
-          }
-        });
-      });
-
-      head.appendChild(nameInput);
-      head.appendChild(toggleLabel);
-      head.appendChild(removeBtn);
-      row.appendChild(head);
-
-      // personal items
-      if (person.items.length > 0) {
-        var itemsList = document.createElement('div');
-        itemsList.className = 'items-list';
-
-        person.items.forEach(function (item) {
-          var itemRow = document.createElement('div');
-          itemRow.className = 'item-row';
-
-          var labelInput = document.createElement('input');
-          labelInput.className = 'item-label';
-          labelInput.type = 'text';
-          labelInput.placeholder = 'Personal item';
-          labelInput.value = item.label;
-          labelInput.setAttribute('aria-label', 'Item description');
-          labelInput.addEventListener('input', function (e) {
-            item.label = e.target.value;
-            saveState();
-          });
-
-          var amountWrap = document.createElement('span');
-          amountWrap.className = 'item-amount-wrap';
-          var dollarSign = document.createElement('span');
-          dollarSign.textContent = '£';
-          var amountInput = document.createElement('input');
-          amountInput.className = 'item-amount';
-          amountInput.type = 'number';
-          amountInput.inputMode = 'decimal';
-          amountInput.min = '0';
-          amountInput.step = '0.01';
-          amountInput.placeholder = '0.00';
-          amountInput.value = item.amount;
-          amountInput.setAttribute('aria-label', 'Item amount');
-          amountInput.addEventListener('input', function (e) {
-            item.amount = e.target.value;
-            saveState();
-            renderSummary();
-          });
-          amountWrap.appendChild(dollarSign);
-          amountWrap.appendChild(amountInput);
-
-          var removeItemBtn = document.createElement('button');
-          removeItemBtn.className = 'remove-item';
-          removeItemBtn.type = 'button';
-          removeItemBtn.innerHTML = '&times;';
-          removeItemBtn.setAttribute('aria-label', 'Remove item');
-          removeItemBtn.addEventListener('click', function () {
-            person.items = person.items.filter(function (it) { return it.id !== item.id; });
-            render();
-          });
-
-          itemRow.appendChild(labelInput);
-          itemRow.appendChild(amountWrap);
-          itemRow.appendChild(removeItemBtn);
-          itemsList.appendChild(itemRow);
-        });
-
-        row.appendChild(itemsList);
-      }
-
-      var addItemBtn = document.createElement('button');
-      addItemBtn.className = 'add-item-btn';
-      addItemBtn.type = 'button';
-      addItemBtn.textContent = '+ Add personal item';
-      addItemBtn.addEventListener('click', function () {
-        person.items.push({ id: uid(), label: '', amount: '' });
-        render();
-      });
-      row.appendChild(addItemBtn);
-
-      peopleList.appendChild(row);
     });
+    head.appendChild(remove);
+    row.appendChild(head);
+
+    if (entry.items.length) {
+      var items = el('div', 'items-list');
+      entry.items.forEach(function (item) { items.appendChild(itemRow(entry, item)); });
+      row.appendChild(items);
+    }
+
+    var add = el('button', 'add-item-btn', '+ Add personal item');
+    add.addEventListener('click', function () {
+      entry.items.push({ id: uid(), label: '', amount: '' });
+      render();
+    });
+    row.appendChild(add);
+    return row;
+  }
+
+  function sharingSwitch(entry) {
+    var label = el('label', 'share-toggle');
+    var wrap = el('span', 'switch');
+    var input = el('input');
+    input.type = 'checkbox';
+    input.checked = entry.sharing;
+    input.setAttribute('aria-label', 'Sharing the bill');
+    input.addEventListener('change', function (e) {
+      entry.sharing = e.target.checked;
+      render();
+    });
+    wrap.appendChild(input);
+    wrap.appendChild(el('span', 'track'));
+    wrap.appendChild(el('span', 'thumb'));
+    label.appendChild(wrap);
+    label.appendChild(el('span', '', 'Sharing'));
+    return label;
+  }
+
+  function itemRow(entry, item) {
+    var row = el('div', 'item-row');
+
+    var label = el('input', 'item-label');
+    label.type = 'text';
+    label.placeholder = 'Personal item';
+    label.value = item.label;
+    label.setAttribute('aria-label', 'Item description');
+    label.addEventListener('input', function (e) {
+      item.label = e.target.value;
+      saveState();
+    });
+    row.appendChild(label);
+
+    var wrap = el('span', 'item-amount-wrap');
+    wrap.appendChild(el('span', '', '£'));
+    var amount = el('input', 'item-amount');
+    amount.type = 'number';
+    amount.inputMode = 'decimal';
+    amount.min = '0';
+    amount.step = '0.01';
+    amount.placeholder = '0.00';
+    amount.value = item.amount;
+    amount.setAttribute('aria-label', 'Item amount');
+    amount.addEventListener('input', function (e) {
+      item.amount = e.target.value;
+      saveState();
+      renderSummary();
+    });
+    wrap.appendChild(amount);
+    row.appendChild(wrap);
+
+    var remove = el('button', 'remove-item', '\u00d7');
+    remove.setAttribute('aria-label', 'Remove item');
+    remove.addEventListener('click', function () {
+      entry.items = entry.items.filter(function (it) { return it.id !== item.id; });
+      render();
+    });
+    row.appendChild(remove);
+    return row;
+  }
+
+  function summaryRow(label, value, className) {
+    var row = el('div', 'summary-row' + (className ? ' ' + className : ''));
+    row.appendChild(el('span', '', label));
+    row.appendChild(el('span', 'val', value));
+    return row;
   }
 
   function renderSummary() {
@@ -1496,99 +1617,110 @@
     var result = compute(bill);
     summaryEl.innerHTML = '';
 
-    if (bill.entries.length === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'empty-state';
-      empty.textContent = 'Add people above to see the split.';
-      summaryEl.appendChild(empty);
+    if (!bill.entries.length) {
+      summaryEl.appendChild(el('div', 'empty-state', 'Add people above to see the split.'));
       return;
     }
 
-    var personalRow = document.createElement('div');
-    personalRow.className = 'summary-row';
-    personalRow.innerHTML = '<span>Personal items (full price)</span><span class="val">' + money(result.personalTotal) + '</span>';
-    summaryEl.appendChild(personalRow);
+    summaryEl.appendChild(summaryRow('Personal items (full price)', money(result.personalTotal)));
+    summaryEl.appendChild(summaryRow(
+      'Shared at full price (' + result.sharersCount + (result.sharersCount === 1 ? ' person' : ' people') + ')',
+      money(result.sharedAmount), result.sharedAmount < 0 ? 'negative' : ''));
+    if (result.hasDiscount && result.fullTotal > 0) summaryEl.appendChild(discountRow(result));
 
-    var sharedRow = document.createElement('div');
-    sharedRow.className = 'summary-row' + (result.sharedAmount < 0 ? ' negative' : '');
-    sharedRow.innerHTML = '<span>Shared at full price (' + result.sharersCount + (result.sharersCount === 1 ? ' person' : ' people') + ')</span><span class="val">' + money(result.sharedAmount) + '</span>';
-    summaryEl.appendChild(sharedRow);
+    var problem = billProblem(result);
+    if (problem) summaryEl.appendChild(el('div', 'empty-state' + (problem.alert ? ' alert' : ''), problem.text));
 
-    if (result.hasDiscount && result.fullTotal > 0) {
-      var discRow = document.createElement('div');
-      discRow.className = 'summary-row';
-      var pct = Math.abs(1 - result.factor) * 100;
-      var pctText = (pct % 1 < 0.05 || pct % 1 > 0.95 ? pct.toFixed(0) : pct.toFixed(1)) + '%';
-      var label = result.discountAmount >= 0 ? 'Discount' : 'Extra charge';
-      discRow.innerHTML = '<span>' + label + ' (' + pctText + ')</span><span class="val">' +
-        (result.discountAmount >= 0 ? '-' : '+') + money(Math.abs(result.discountAmount)) + '</span>';
-      summaryEl.appendChild(discRow);
-    }
+    result.owed.forEach(function (o) { summaryEl.appendChild(personTotalRow(bill, result, o)); });
 
-    if (result.sharedAmount < 0) {
-      var warn = document.createElement('div');
-      warn.className = 'empty-state';
-      warn.style.color = 'var(--stamp)';
-      warn.style.borderColor = 'var(--stamp-soft)';
-      warn.textContent = 'Personal items add up to more than the bill total. Double check the numbers.';
-      summaryEl.appendChild(warn);
-    } else if (result.sharedAmount > 0 && result.sharersCount === 0) {
-      var warn2 = document.createElement('div');
-      warn2.className = 'empty-state';
-      warn2.textContent = 'No one is marked as sharing, so the shared amount has nowhere to go yet.';
-      summaryEl.appendChild(warn2);
-    }
-
-    result.owed.forEach(function (o) {
-      var r = document.createElement('div');
-      r.className = 'person-total-row';
-      var nameHtml = document.createElement('div');
-      var nameEl = document.createElement('div');
-      nameEl.className = 'pt-name';
-      nameEl.textContent = personLabel(o.person.personId);
-      var subEl = document.createElement('div');
-      subEl.className = 'pt-sub';
-      var subParts = [];
-      if (o.personal > 0) subParts.push(money(o.personal) + ' personal');
-      if (o.person.sharing) subParts.push(money(o.share) + ' share');
-      var subText = subParts.length ? subParts.join(' + ') : 'not sharing \u00b7 no items';
-      if (result.hasDiscount && o.full > 0) subText += ' = ' + money(o.full) + ' full price';
-      subEl.textContent = subText;
-      nameHtml.appendChild(nameEl);
-      nameHtml.appendChild(subEl);
-      var cleared = clearedPence(group(), o.person.personId, bill.id);
-      if (bill.paidBy === o.person.personId) {
-        nameHtml.appendChild(el('div', 'pt-sub settled', 'paid the bill, nothing to settle'));
-      } else if (cleared) {
-        var left = Math.round(o.total * 100) - cleared;
-        nameHtml.appendChild(el('div', 'pt-sub settled', left === 0 ? 'cleared'
-          : money(cleared / 100) + ' cleared, ' + money(left / 100) + ' to settle'));
-      }
-
-      var amountEl = document.createElement('div');
-      amountEl.className = 'pt-amount';
-      amountEl.textContent = money(o.total);
-
-      r.appendChild(nameHtml);
-      r.appendChild(amountEl);
-      summaryEl.appendChild(r);
-    });
-
-    var grand = document.createElement('div');
-    grand.className = 'grand-total';
-    grand.innerHTML = '<span class="label">' + (result.hasDiscount ? 'Total to pay' : 'Bill total') + '</span><span class="amount">' + money(result.paid) + '</span>';
+    var grand = el('div', 'grand-total');
+    grand.appendChild(el('span', 'label', result.hasDiscount ? 'Total to pay' : 'Bill total'));
+    grand.appendChild(el('span', 'amount', money(result.paid)));
     summaryEl.appendChild(grand);
 
-    var diff = Math.round((result.collected - result.paid) * 100) / 100;
-    var badge = document.createElement('div');
-    if (Math.abs(diff) < 0.01 && result.fullTotal > 0) {
-      badge.className = 'stamp-badge ok';
-      badge.textContent = 'BALANCED';
-    } else if (result.fullTotal > 0) {
-      badge.className = 'stamp-badge';
-      badge.textContent = diff > 0 ? 'OVER BY ' + money(diff) : 'SHORT BY ' + money(Math.abs(diff));
+    if (result.fullTotal > 0 && !result.hasNegative) {
+      var diff = Math.round((result.collected - result.paid) * 100) / 100;
+      if (Math.abs(diff) < 0.01) summaryEl.appendChild(el('div', 'stamp-badge ok', 'BALANCED'));
+      else summaryEl.appendChild(el('div', 'stamp-badge', (diff > 0 ? 'OVER BY ' : 'SHORT BY ') + money(Math.abs(diff))));
     }
-    if (badge.textContent) summaryEl.appendChild(badge);
+  }
+
+  function discountRow(result) {
+    var pct = Math.abs(1 - result.factor) * 100;
+    var pctText = (pct % 1 < 0.05 || pct % 1 > 0.95 ? pct.toFixed(0) : pct.toFixed(1)) + '%';
+    var cheaper = result.discountAmount >= 0;
+    return summaryRow((cheaper ? 'Discount' : 'Extra charge') + ' (' + pctText + ')',
+      (cheaper ? '-' : '+') + money(Math.abs(result.discountAmount)));
+  }
+
+  // The first thing that stops the split making sense, if any.
+  function billProblem(result) {
+    if (result.hasNegative) return { alert: true, text: 'An amount on this bill is negative. Double check the numbers.' };
+    if (result.sharedAmount < 0) return { alert: true, text: 'Personal items add up to more than the bill total. Double check the numbers.' };
+    if (result.paid > 0 && result.fullTotal === 0) return { alert: true, text: 'Enter the full price total as well, so the discounted price can be split.' };
+    if (result.sharedAmount > 0 && result.sharersCount === 0) return { text: 'No one is marked as sharing, so the shared amount has nowhere to go yet.' };
+    return null;
+  }
+
+  function personTotalRow(bill, result, o) {
+    var row = el('div', 'person-total-row');
+    var who = el('div');
+    who.appendChild(el('div', 'pt-name', personLabel(o.person.personId)));
+
+    var parts = [];
+    if (o.personal > 0) parts.push(money(o.personal) + ' personal');
+    if (o.person.sharing) parts.push(money(o.share) + ' share');
+    var sub = parts.length ? parts.join(' + ') : 'not sharing \u00b7 no items';
+    if (result.hasDiscount && o.full > 0) sub += ' = ' + money(o.full) + ' full price';
+    who.appendChild(el('div', 'pt-sub', sub));
+
+    var cleared = clearedPence(group(), o.person.personId, bill.id);
+    if (bill.paidBy === o.person.personId) {
+      who.appendChild(el('div', 'pt-sub settled', 'paid the bill, nothing to settle'));
+    } else if (cleared) {
+      var left = Math.round(o.total * 100) - cleared;
+      who.appendChild(el('div', 'pt-sub settled', left === 0 ? 'cleared'
+        : money(cleared / 100) + ' cleared, ' + money(Math.abs(left) / 100) + (left > 0 ? ' to settle' : ' overpaid')));
+    }
+    row.appendChild(who);
+    row.appendChild(el('div', 'pt-amount', money(o.total)));
+    return row;
+  }
+
+  // ---------- back up and restore page ----------
+  function renderData() {
+    byId('backupText').value = JSON.stringify(state);
+    byId('copyHint').textContent = '';
+    byId('restoreError').textContent = '';
+  }
+
+  function openData(restoreText) {
+    showingData = true;
+    byId('restoreText').value = restoreText || '';
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function restore(raw) {
+    var restored;
+    try {
+      restored = parseV2(raw.trim());
+      if (!list(JSON.parse(raw).groups).length) throw new Error('No groups');
+    } catch (e) {
+      byId('restoreError').textContent = 'That isn\u2019t a complete backup, so nothing was changed. Check that all of the text was pasted.';
+      return;
+    }
+    var bills = restored.groups.reduce(function (sum, g) { return sum + g.bills.length; }, 0);
+    var message = 'Restored ' + restored.groups.length + (restored.groups.length === 1 ? ' group' : ' groups') +
+      ' and ' + bills + (bills === 1 ? ' bill' : ' bills');
+    changeWithUndo(message, function () {
+      state = startOnGroups(restored);
+      keepOriginal = false;
+      showingData = false;
+      editing = false;
+      expandedId = null;
+    });
+    window.scrollTo(0, 0);
   }
 
   // ---------- events ----------
@@ -1633,6 +1765,34 @@
     g.openBillId = bill.id;
     go();
   });
+
+  byId('retrySaveBtn').addEventListener('click', saveState);
+
+  byId('dataBtn').addEventListener('click', function () { openData(); });
+  byId('dataBackBtn').addEventListener('click', go);
+  byId('seeCopyBtn').addEventListener('click', function () {
+    openData(unreadableCopy());
+    byId('restoreError').textContent = 'This is the data that couldn\u2019t be read. You can copy it, or correct it and restore it.';
+    byId('restoreText').scrollIntoView({ block: 'center' });
+  });
+  byId('dismissCopyBtn').addEventListener('click', function () {
+    try { localStorage.setItem(UNREADABLE_SEEN_KEY, '1'); } catch (e) { /* it will show again next time */ }
+    byId('unreadableNotice').hidden = true;
+  });
+
+  // The clipboard can be refused, so the text is always left selected for copying by hand.
+  byId('copyBtn').addEventListener('click', function () {
+    var hint = byId('copyHint');
+    byId('backupText').focus();
+    byId('backupText').select();
+    hint.textContent = 'The text is selected. Use your phone\u2019s Copy option.';
+    try {
+      navigator.clipboard.writeText(byId('backupText').value)
+        .then(function () { hint.textContent = 'Copied.'; }, function () { /* copy by hand */ });
+    } catch (e) { /* copy by hand */ }
+  });
+
+  twoTap(byId('restoreBtn'), function () { restore(byId('restoreText').value); }, 'Tap again to replace everything');
 
   byId('backBtn').addEventListener('click', function () {
     var g = group();
